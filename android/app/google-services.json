@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "446385089147",
+    "project_id": "gimmy-f54af",
+    "storage_bucket": "gimmy-f54af.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:446385089147:android:8e066e722b2d7eb82b50de",
+        "android_client_info": {
+          "package_name": "app.setmate"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDGfKGA9uc5Gg8PZoCO8P5-w_fvBTKwlf0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

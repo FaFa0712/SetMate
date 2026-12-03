@@ -1,0 +1,185 @@
+rules_version = '2';
+
+// Who can read and write what in the Setmate database.
+// Everyone can only see and change their own data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    // true when the signed-in person and `uid` are gym buddies
+    function isBuddy(uid) {
+      return signedIn() && (
+        exists(/databases/$(database)/documents/buddies/$(uid + '_' + request.auth.uid))
+        || exists(/databases/$(database)/documents/buddies/$(request.auth.uid + '_' + uid)));
+    }
+
+    // Profile: username, email, profile data and own workout posts
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.username is string
+        && request.resource.data.email == request.auth.token.email;
+      // the username can't be changed by editing the profile
+      allow update: if isOwner(uid)
+        && request.resource.data.username == resource.data.username;
+
+      // Gym check-ins: private, unless marked "share with my buddies"
+      match /checkins/{day} {
+        allow read: if isOwner(uid) || (resource.data.sh == true && isBuddy(uid));
+        allow delete: if isOwner(uid);
+        allow write: if isOwner(uid) && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+
+        // Replies from the owner's buddies (and the owner) on a check-in
+        match /replies/{rid} {
+          allow read: if isOwner(uid) || isBuddy(uid);
+          allow create: if (isOwner(uid) || isBuddy(uid))
+            && request.resource.data.keys().hasOnly(['uid', 'n', 't', 'photo', 'g', 'at'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.t is string && request.resource.data.t.size() <= 300
+            && request.resource.data.n is string && request.resource.data.n.size() <= 40
+            && (request.resource.data.photo == null
+                || (request.resource.data.photo is string && request.resource.data.photo.size() <= 400000));
+          allow delete: if isOwner(uid) || (signedIn() && resource.data.uid == request.auth.uid);
+        }
+      }
+      match /replies/{id} {
+        allow read, write: if isOwner(uid);
+      }
+      match /food/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.day is string
+          && request.resource.data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.meal in ['breakfast', 'lunch', 'dinner', 'snack']
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.qty is number && request.resource.data.qty > 0
+          && request.resource.data.kcal is number
+          && request.resource.data.kcal >= 0 && request.resource.data.kcal <= 20000;
+      }
+    }
+
+    // Keeps usernames unique. Only says which account owns a name.
+    match /usernames/{name} {
+      allow get: if true;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && name.matches('^[a-z0-9_.]{3,24}$');
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Public card used to find friends: name, username, colour, challenge week.
+    match /profiles/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['u', 'ul', 'n', 'nl', 'kw', 'c', 'chW'])
+        && request.resource.data.kw is list && request.resource.data.kw.size() <= 120
+        && request.resource.data.u == getAfter(/databases/$(database)/documents/users/$(uid)).data.username
+        && request.resource.data.ul == request.resource.data.u.lower()
+        && request.resource.data.n is string && request.resource.data.n.size() <= 40
+        && request.resource.data.nl == request.resource.data.n.lower();
+      allow delete: if isOwner(uid);
+    }
+
+    // "Be my gym buddy" requests. Id is <from>_<to>.
+    match /buddyRequests/{rid} {
+      allow read: if signedIn()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromN', 'fromU', 'fromC', 'toN', 'toU', 'toC', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && rid == request.auth.uid + '_' + request.resource.data.to
+        && request.resource.data.fromU == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username;
+      allow delete: if signedIn()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+    }
+
+    // Two people who are buddies. Id is the two uids sorted, joined by "_".
+    // Only the person who received a request can create the pair (= accept).
+    match /buddies/{pid} {
+      allow read, delete: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'since'])
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && pid == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+        && ((request.resource.data.members[0] == request.auth.uid
+              && exists(/databases/$(database)/documents/buddyRequests/$(request.resource.data.members[1] + '_' + request.auth.uid)))
+          || (request.resource.data.members[1] == request.auth.uid
+              && exists(/databases/$(database)/documents/buddyRequests/$(request.resource.data.members[0] + '_' + request.auth.uid))));
+    }
+    // lets someone find all their own check-in replies (used when deleting the account)
+    match /{path=**}/replies/{rid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Shared workout posts: everyone signed in can read them,
+    // only the author can create (as themselves) or delete them.
+    match /posts/{pid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'author', 'title', 'ex', 'good', 'avoid', 'at', 'createdAt', 'rx', 'cc'])
+        && request.resource.data.uid == request.auth.uid
+        // the username on the post must be the author's own
+        && request.resource.data.author.u == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 60
+        && request.resource.data.ex is list
+        && request.resource.data.ex.size() > 0 && request.resource.data.ex.size() <= 30
+        && request.resource.data.good is string && request.resource.data.good.size() <= 300
+        && request.resource.data.avoid is list && request.resource.data.avoid.size() <= 8
+        && request.resource.data.at is number
+        && request.resource.data.rx == {}
+        && request.resource.data.cc == 0;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && (
+        // reactions: anyone may change only their own entry (at most 3)
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rx'])
+          && request.resource.data.rx.diff(resource.data.rx).affectedKeys().hasOnly([request.auth.uid])
+          && (!(request.auth.uid in request.resource.data.rx)
+              || (request.resource.data.rx[request.auth.uid] is list
+                  && request.resource.data.rx[request.auth.uid].size() <= 3)))
+        ||
+        // comment counter: one up or one down at a time
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cc'])
+          && (request.resource.data.cc == resource.data.cc + 1
+              || request.resource.data.cc == resource.data.cc - 1))
+      );
+
+      match /comments/{cid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'n', 't', 'k', 'at'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.t is string
+          && request.resource.data.t.size() > 0 && request.resource.data.t.size() <= 2000
+          && request.resource.data.n is string && request.resource.data.n.size() <= 40;
+        // the comment's author, or the post's author, can remove it
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid
+          || get(/databases/$(database)/documents/posts/$(pid)).data.uid == request.auth.uid);
+      }
+    }
+    // lets someone find all their own comments (used when deleting the account)
+    match /{path=**}/comments/{cid} {
+      allow read: if signedIn();
+    }
+
+    // Feedback can be sent, and read in the Firebase console. The sender can
+    // only find and delete their own messages (used when deleting the account).
+    match /feedback/{id} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() <= 2000;
+    }
+  }
+}

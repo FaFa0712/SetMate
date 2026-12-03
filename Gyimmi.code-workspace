@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"path": "../../Gyimmi"
+		},
+		{
+			"path": "../gimmy-project/gimmy"
+		}
+	],
+	"settings": {
+		"liveServer.settings.multiRootWorkspaceName": "gimmy"
+	}
+}
