@@ -30,3 +30,10 @@ example "Barbell row 3x10" uses barbell-row.mp4.
 
 Only add files you have the right to use. Publish after adding files (the list of animations is updated automatically):
 `firebase deploy --only hosting`
+
+## Licence
+
+The animations marked ✓ above are by VitalAnimations and are used under
+licence. They are **not** covered by the MIT License in the repository's
+[`LICENSE`](../../LICENSE) file, and they may not be reused outside Setmate
+without VitalAnimations' permission.

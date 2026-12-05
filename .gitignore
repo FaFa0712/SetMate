@@ -7,6 +7,8 @@ build/
 
 # Machine-specific
 local.properties
+*.code-workspace
+.idea/
 
 # Firebase / logs
 .firebase/
