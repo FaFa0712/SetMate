@@ -58,8 +58,7 @@ class ModelsTest {
         // whole numbers are stored as whole numbers, like the web app did
         assertEquals(100L, stored["kg"])
         assertEquals(97.5, (stored["prev"] as Map<*, *>)["kg"])
-        @Suppress("UNCHECKED_CAST")
-        assertEquals(r, Record.from(stored as Map<String, Any?>))
+        assertEquals(r, Record.from(stored))
         assertEquals(Record("Plank", 0.0, 0, 90, "", null), Record.from(mapOf("ex" to "Plank", "sec" to "90")))
     }
 
@@ -74,8 +73,7 @@ class ModelsTest {
     @Test
     fun foodEntriesSurviveARoundTrip() {
         val e = FoodEntry("f1", "2026-12-05", "lunch", "Chicken breast (cooked)", 150.0, "g", 247.5, 46.5, 0.0, 5.4, 1_765_000_000_000)
-        @Suppress("UNCHECKED_CAST")
-        assertEquals(e, FoodEntry.from("f1", e.toMap() as Map<String, Any?>))
+        assertEquals(e, FoodEntry.from("f1", e.toMap()))
         assertEquals(150L, e.toMap()["qty"])
         assertEquals(247.5, e.toMap()["kcal"])
         assertEquals("150 g", e.qtyText)
