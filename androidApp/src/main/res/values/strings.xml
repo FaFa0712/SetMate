@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_post">Post a workout</string>
+    <string name="shortcut_food">Food log</string>
+</resources>

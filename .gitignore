@@ -1,13 +1,12 @@
 # Build output
-android/build/
-android/app/build/
-android/.gradle/
-android/.kotlin/
+build/
+.gradle/
+.kotlin/
 *.apk
 *.aab
 
 # Machine-specific
-android/local.properties
+local.properties
 
 # Firebase / logs
 .firebase/

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#EEEFEC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#18191B" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Share workouts, train with buddies and track what you eat.">
+<title>Setmate</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/mark.svg">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #EEEFEC; }
+#app, #boot { position: fixed; inset: 0; }
+#boot { z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px;
+  background: inherit; font: 15px/1.5 system-ui, sans-serif; color: #5E646D; text-align: center; }
+#boot b { display: block; color: #17191C; font-size: 17px; }
+#boot a { color: inherit; }
+@media (prefers-color-scheme: dark) { html, body { background: #18191B; } #boot { color: #A2A7AE; } #boot b { color: #EEEEEA; } }
+@media (prefers-reduced-motion: no-preference) { #boot img { animation: spin 2.4s cubic-bezier(.5, 0, .5, 1) infinite; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="boot" role="status" aria-label="Loading Setmate"><img src="/icons/mark.svg" width="72" height="72" alt=""><div><noscript>Setmate needs JavaScript turned on.</noscript></div></div>
+<script>
+(function () {
+  var boot = document.getElementById('boot');
+  function fail(title, text) {
+    if (!boot.isConnected) return;
+    boot.firstElementChild.style.animation = 'none';
+    boot.lastElementChild.innerHTML = '<b>' + title + '</b>' + text;
+  }
+  window.__setmateFail = fail;
+  // Setmate needs WebAssembly with garbage collection: Chrome and Edge 119+, Firefox 120+, Safari 18.2+
+  try {
+    if (!WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,8,2,95,1,120,0,96,0,0,3,3,2,1,1,10,14,2,6,0,6,64,25,11,11,5,0,208,112,26,11]))) throw 0;
+  } catch (e) {
+    return fail('Your browser can’t open Setmate', 'Update to the latest Chrome, Edge, Firefox or Safari, then open this page again.');
+  }
+  var s = document.createElement('script'), retry = ' Check your connection and <a href="/">try again</a>.';
+  s.src = '/setmate.js';
+  s.onerror = function () { fail('Couldn’t load Setmate', retry); };
+  document.body.appendChild(s);
+  setTimeout(function () { fail('Still loading…', 'This is taking longer than usual.' + retry); }, 30000);
+})();
+</script>
+</body>
+</html>

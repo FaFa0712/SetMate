@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_post"
+        android:shortcutShortLabel="@string/shortcut_post">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.setmate"
+            android:targetClass="app.setmate.MainActivity">
+            <extra android:name="setmate.action" android:value="new" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="food"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_food"
+        android:shortcutShortLabel="@string/shortcut_food">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.setmate"
+            android:targetClass="app.setmate.MainActivity">
+            <extra android:name="setmate.action" android:value="food" />
+        </intent>
+    </shortcut>
+</shortcuts>

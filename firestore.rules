@@ -75,6 +75,8 @@ service cloud.firestore {
     }
 
     // Public card used to find friends: name, username, colour, challenge week.
+    // (nl is not compared with n.lower(): the rules' lower() only changes A-Z, so
+    // names like "Ștefan" or "Émile" would be refused and those people couldn't be found.)
     match /profiles/{uid} {
       allow read: if signedIn();
       allow create, update: if isOwner(uid)
@@ -83,28 +85,38 @@ service cloud.firestore {
         && request.resource.data.u == getAfter(/databases/$(database)/documents/users/$(uid)).data.username
         && request.resource.data.ul == request.resource.data.u.lower()
         && request.resource.data.n is string && request.resource.data.n.size() <= 40
-        && request.resource.data.nl == request.resource.data.n.lower();
+        && request.resource.data.nl is string && request.resource.data.nl.size() <= 40;
       allow delete: if isOwner(uid);
     }
 
-    // "Be my gym buddy" requests. Id is <from>_<to>.
+    // "Be my gym buddy" requests. Id is <from>_<to>. Either person may look one up
+    // or remove it by its id, even if the other person already removed it.
     match /buddyRequests/{rid} {
-      allow read: if signedIn()
+      function inRequest() {
+        return signedIn() && rid.split('_').size() == 2
+          && (rid.split('_')[0] == request.auth.uid || rid.split('_')[1] == request.auth.uid);
+      }
+      allow get, delete: if inRequest();
+      allow list: if signedIn()
         && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
-      allow create: if signedIn()
+      allow create, update: if signedIn()
         && request.resource.data.keys().hasOnly(['from', 'to', 'fromN', 'fromU', 'fromC', 'toN', 'toU', 'toC', 'at'])
         && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
         && request.resource.data.to != request.auth.uid
         && rid == request.auth.uid + '_' + request.resource.data.to
         && request.resource.data.fromU == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username;
-      allow delete: if signedIn()
-        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
     }
 
     // Two people who are buddies. Id is the two uids sorted, joined by "_".
     // Only the person who received a request can create the pair (= accept).
     match /buddies/{pid} {
-      allow read, delete: if signedIn() && request.auth.uid in resource.data.members;
+      function inPair() {
+        return signedIn() && pid.split('_').size() == 2
+          && (pid.split('_')[0] == request.auth.uid || pid.split('_')[1] == request.auth.uid);
+      }
+      allow get, delete: if inPair();
+      allow list: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['members', 'since'])
         && request.resource.data.members.size() == 2
@@ -114,6 +126,10 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/buddyRequests/$(request.resource.data.members[1] + '_' + request.auth.uid)))
           || (request.resource.data.members[1] == request.auth.uid
               && exists(/databases/$(database)/documents/buddyRequests/$(request.resource.data.members[0] + '_' + request.auth.uid))));
+      // accepting again when you're already buddies (both accepted at once)
+      allow update: if inPair()
+        && request.resource.data.keys().hasOnly(['members', 'since'])
+        && request.resource.data.members == resource.data.members;
     }
     // lets someone find all their own check-in replies (used when deleting the account)
     match /{path=**}/replies/{rid} {
