@@ -6,107 +6,223 @@ Accounts and data live in **Firebase** (Authentication + Firestore); the web app
 
 - **Live web app:** https://setmate.web.app
 - **Targets:** Android 8.0+ (`androidTarget`) and the browser (Kotlin/Wasm, `wasmJs`); the web service worker is Kotlin too (Kotlin/JS)
+- **Shared code:** about 83% of the app's Kotlin is common to both platforms
 - **License:** MIT (see [License and credits](#license-and-credits))
 
 ## Contents
 
-1. [Try it in two minutes](#try-it-in-two-minutes)
-2. [Build and run it yourself](#build-and-run-it-yourself)
-3. [Try the key features](#try-the-key-features)
-4. [How the code is shared](#how-the-code-is-shared)
-5. [What is inside](#what-is-inside)
-6. [The database and its security rules](#the-database-and-its-security-rules)
-7. [Run everything locally with the Firebase emulators](#run-everything-locally-with-the-firebase-emulators)
-8. [Publishing (project owner)](#publishing-project-owner)
-9. [Good to know](#good-to-know)
-10. [License and credits](#license-and-credits)
+1. [Quick start for judges](#quick-start-for-judges)
+2. [Try the live web app (nothing to install)](#try-the-live-web-app-nothing-to-install)
+3. [Set up your computer (once)](#set-up-your-computer-once)
+4. [Run the Android app](#run-the-android-app)
+5. [Run the web app](#run-the-web-app)
+6. [Run the tests](#run-the-tests)
+7. [Try the key features](#try-the-key-features)
+8. [How the code is shared](#how-the-code-is-shared)
+9. [What is inside](#what-is-inside)
+10. [The database and its security rules](#the-database-and-its-security-rules)
+11. [Run everything locally with the Firebase emulators](#run-everything-locally-with-the-firebase-emulators)
+12. [Troubleshooting](#troubleshooting)
+13. [Publishing (project owner)](#publishing-project-owner)
+14. [Good to know](#good-to-know)
+15. [License and credits](#license-and-credits)
 
-## Try it in two minutes
+## Quick start for judges
 
-1. Open **https://setmate.web.app** in a current browser (Chrome or Edge 119+, Firefox 120+, Safari 18.2+). It works on a phone too, and can be installed to the home screen.
-2. Tap **Create an account** and enter any email, a username and a password of at least 8 characters. No confirmation email is needed to start.
-3. The **Feed** already has workouts from eight fictional demo people, so there's something to react to, comment on and search.
+There are three ways to look at Setmate. Pick any of them; the [feature walkthrough](#try-the-key-features) works with all three.
 
-For the Android app, build it as described below (one Gradle command), then follow [Try the key features](#try-the-key-features) with one account on the web and another on Android to see both platforms talk to each other live.
+| Way | What you need | Time | Steps |
+| --- | ------------- | ---- | ----- |
+| **Use the live web app** | A current browser | 2 minutes | [Try the live web app](#try-the-live-web-app-nothing-to-install) |
+| **Build and run the web app** | JDK 21 and Git | about 10 minutes the first time | [Set up](#set-up-your-computer-once), then [Run the web app](#run-the-web-app) |
+| **Build and run the Android app** | JDK 21, Git, the Android SDK and an emulator or phone | about 15–30 minutes the first time, mostly downloads | [Set up](#set-up-your-computer-once), then [Run the Android app](#run-the-android-app) |
 
-## Build and run it yourself
+The short version, once the [setup](#set-up-your-computer-once) is done:
+
+```
+git clone https://github.com/FaFa0712/SetMate.git
+cd SetMate
+./gradlew :androidApp:installDebug              # Android: builds and installs on the connected device or emulator
+./gradlew :shared:wasmJsBrowserProductionRun    # Web: builds and serves the app at http://localhost:8080
+./gradlew :shared:testAndroidHostTest           # the 32 shared unit tests (needs the Android SDK)
+```
+
+On Windows, write `.\gradlew.bat` (PowerShell) or `gradlew.bat` (Command Prompt) instead of `./gradlew`.
+
+Every build talks to the same live database as https://setmate.web.app, so an account made in one place works everywhere, and an Android user and a web user see each other live. To try everything without touching the live data, see [Run everything locally with the Firebase emulators](#run-everything-locally-with-the-firebase-emulators).
+
+## Try the live web app (nothing to install)
+
+1. Open **https://setmate.web.app** in a current browser: Chrome or Edge 119+, Firefox 120+, or Safari 18.2+. It works on a phone too, and can be installed to the home screen.
+2. Tap **Create an account** and enter an email, a username (for example `judge_a`) and a password of at least 8 characters. The email isn't checked by a confirmation link, so a made-up address such as `judge.a@example.com` works. Only **Forgot password?** needs a real one.
+3. You land on the **Feed**, which already has workouts from eight fictional demo people, so there's something to react to, comment on and search.
+
+Then follow [Try the key features](#try-the-key-features).
+
+## Set up your computer (once)
+
+Setmate builds with the **Gradle wrapper** in the repository: it downloads the right Gradle (9.9.3), Kotlin (2.5.0), Compose Multiplatform (1.13.0), the Firebase SDKs and, for the web build, Node.js and webpack by itself. You only install the tools below.
 
 ### What you need
 
-| Tool | Version | Notes |
-| ---- | ------- | ----- |
-| JDK | 21 | e.g. Temurin 21. Set `JAVA_HOME`, or use the JDK bundled with Android Studio |
-| Android SDK | platform **37.2** | Android Studio installs it, or run `sdkmanager "platforms;android-37.2"`. Accept the licences once with `sdkmanager --licenses` |
-| Android device or emulator | Android 8.0 (API 26) or newer | only for the Android app |
-| A current browser | see above | only for the web app |
+| Tool | Needed for | Version | Check with |
+| ---- | ---------- | ------- | ---------- |
+| Git | everything | any | `git --version` |
+| JDK | everything | **21** | `java -version` (it must say 21) |
+| Android SDK | the Android app and the unit tests | platform **37.2**, build-tools **36.0.0** | see below |
+| Android emulator or phone | the Android app only | Android 8.0 (API 26) or newer | `adb devices` |
+| Browser | the web app only | Chrome/Edge 119+, Firefox 120+, Safari 18.2+ | |
 
-Tell Gradle where the SDK is with the `ANDROID_HOME` environment variable, or a `local.properties` file in the project folder containing `sdk.dir=/path/to/Android/sdk` (Android Studio writes this file for you when you open the project).
+The web app builds without the Android SDK; the Android app and the unit tests need it. A computer with 8 GB of RAM or more is recommended (Gradle is allowed up to 4 GB), with about 10 GB of free disk space for the SDK, an emulator image and the downloads.
 
-Everything else (Gradle 9.9.3, Kotlin 2.5.0, Compose Multiplatform 1.13.0, the Firebase SDKs, and Node.js for the web build) is downloaded by the Gradle wrapper on the first build, which takes a few minutes. On Windows, use `gradlew.bat` instead of `./gradlew` in the commands below.
+### 1. JDK 21
+
+Install a JDK 21, for example Eclipse Temurin:
+
+| System | Command |
+| ------ | ------- |
+| Windows | `winget install EclipseAdoptium.Temurin.21.JDK` |
+| macOS | `brew install --cask temurin@21` |
+| Ubuntu / Debian | `sudo apt install openjdk-21-jdk` |
+
+Or download it from https://adoptium.net. Open a new terminal and check that `java -version` says 21. If another Java version comes first, set `JAVA_HOME` to the JDK 21 folder. Android Studio also bundles a suitable JDK.
+
+### 2. Android SDK (Android app and tests)
+
+**Option A: Android Studio (easiest).** Install Android Studio from https://developer.android.com/studio and open it once, so it installs the SDK. Then, in **Settings › Languages & Frameworks › Android SDK**, install the **Android SDK Platform for API 37.2** under **SDK Platforms**, and **Android SDK Build-Tools 36.0.0** and **Android SDK Platform-Tools** under **SDK Tools** (tick **Show Package Details** to see versions). Android Studio also offers to install missing parts when you open the project.
+
+**Option B: command line only.** Download the **Command line tools only** package from https://developer.android.com/studio, unzip it so that the tools end up in `<sdk>/cmdline-tools/latest/bin/`, then run from that `bin` folder:
+
+```
+sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;36.0.0"
+```
+
+Answer `y` to accept the licences (Gradle can't build without them).
+
+**Tell Gradle where the SDK is.** Either set the `ANDROID_HOME` environment variable to the SDK folder, or create a file called `local.properties` in the project folder (after cloning, below) with one line:
+
+```
+sdk.dir=/path/to/Android/sdk
+```
+
+Android Studio's default SDK folders are `C:/Users/<you>/AppData/Local/Android/Sdk` on Windows, `/Users/<you>/Library/Android/sdk` on macOS, and `/home/<you>/Android/Sdk` on Linux. On Windows, write the path with forward slashes, as shown. Android Studio writes `local.properties` for you when you open the project.
+
+### 3. An Android device (Android app only)
+
+**An emulator:** in Android Studio, open **Device Manager**, create a device with a recent system image (for example a Pixel with Android 15) and start it. Or, from the command line:
+
+```
+sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+avdmanager create avd -n setmate -k "system-images;android-35;google_apis;x86_64" -d pixel_6
+emulator -avd setmate
+```
+
+`emulator` is in `<sdk>/emulator/` and `avdmanager` next to `sdkmanager`. On an Apple Silicon Mac, use `arm64-v8a` instead of `x86_64` in both places. Setmate was tested on this Android 15 Google APIs image.
+
+**Or a phone:** on the phone, open **Settings › About phone** and tap **Build number** seven times to unlock **Developer options**, turn on **USB debugging** there, connect the phone by USB and allow the computer when asked.
+
+Either way, `adb devices` (in `<sdk>/platform-tools/`) should now list one device.
+
+### 4. Get the code
 
 ```
 git clone https://github.com/FaFa0712/SetMate.git
 cd SetMate
 ```
 
-### Android
+All the commands below run from this `SetMate` folder. The first build downloads Gradle, the libraries and Node.js, which takes a few minutes; later builds are much faster.
 
-Connect a phone with USB debugging on, or start an emulator, then:
+## Run the Android app
+
+With the emulator running or the phone connected:
 
 ```
 ./gradlew :androidApp:installDebug
 ```
 
-This builds the debug APK, installs it, and you'll find **Setmate** in the app drawer. To build an APK file instead:
+This builds the app and installs it. Open **Setmate** from the app drawer, or start it from the terminal:
 
-| What | Command | Result |
-| ---- | ------- | ------ |
-| Debug APK | `./gradlew :androidApp:assembleDebug` | `androidApp/build/outputs/apk/debug/androidApp-debug.apk` |
-| Release APK (R8-shrunk) | `./gradlew :androidApp:assembleRelease` | `androidApp/build/outputs/apk/release/androidApp-release.apk` |
-| Staging APK (release build that can point at the emulators) | `./gradlew :androidApp:assembleStaging` | `androidApp/build/outputs/apk/staging/androidApp-staging.apk` |
+```
+adb shell am start -n app.setmate/.MainActivity
+```
 
-Install an APK with `adb install -r <file>.apk`, or copy it to the phone and open it (Android asks once to allow installing from that source). Release and staging builds are signed with the standard Android debug key, which Gradle creates automatically, so anyone can build them.
+**You should see** the Setmate login screen, with **Log in** and **Create an account**. The app needs an internet connection the first time (accounts, posts and the exercise animations come from the live Firebase project).
 
-You can also open the project folder in Android Studio and run the **androidApp** configuration.
+**From Android Studio:** open the `SetMate` folder, wait for the Gradle sync to finish, pick the **androidApp** run configuration and your device, and press **Run**. If Android Studio says the Android Gradle Plugin (9.5.3) is too new for it, update Android Studio or use the command above, which always works.
 
-### Web
+**To get an APK file instead:**
+
+| Build | Command | APK |
+| ----- | ------- | --- |
+| Debug | `./gradlew :androidApp:assembleDebug` | `androidApp/build/outputs/apk/debug/androidApp-debug.apk` |
+| Release (shrunk by R8) | `./gradlew :androidApp:assembleRelease` | `androidApp/build/outputs/apk/release/androidApp-release.apk` |
+| Staging (release build that can point at the local emulators) | `./gradlew :androidApp:assembleStaging` | `androidApp/build/outputs/apk/staging/androidApp-staging.apk` |
+
+Install an APK with `adb install -r <file>.apk`, or copy it to a phone and open it there (Android asks once to allow installing from that source). All three builds are signed with the standard Android debug key, which Gradle creates automatically, so anyone can build them and each installs over the others.
+
+## Run the web app
 
 ```
 ./gradlew :shared:wasmJsBrowserProductionRun
 ```
 
-This compiles the app to WebAssembly and serves it at **http://localhost:8080** (stop it with Ctrl+C). Use `wasmJsBrowserDevelopmentRun` for a faster, unoptimised build. Both use the same live database as https://setmate.web.app, so accounts made on either work everywhere.
+This compiles the app to WebAssembly, builds the Kotlin/JS service worker, and serves both at **http://localhost:8080** until you press Ctrl+C. Open that address in a [current browser](#what-you-need).
 
-To build the files for hosting:
+**You should see** a short loading screen, then the Setmate login screen. It uses the same live database as https://setmate.web.app, so accounts made in either place work in both.
+
+`./gradlew :shared:wasmJsBrowserDevelopmentRun` does the same with a faster, unoptimised build.
+
+**To build the files for hosting:**
 
 ```
 ./gradlew :shared:wasmJsBrowserDistribution
 ```
 
-The result is in `shared/build/dist/wasmJs/productionExecutable/`.
+The finished site is in `shared/build/dist/wasmJs/productionExecutable/` (`index.html`, `setmate.js`, `sw.js`, the `.wasm` files, the fonts and the exercise animations). It must be served over HTTP; opening `index.html` straight from the disk doesn't work. The Firebase Hosting emulator in [Run everything locally](#run-everything-locally-with-the-firebase-emulators) serves exactly this folder.
 
-### Unit tests
+## Run the tests
 
 ```
 ./gradlew :shared:testAndroidHostTest
 ```
 
-These are the shared tests in `shared/src/commonTest/` (32 tests: calorie targets, search with and without accents, colours, challenges, records, progress per exercise, food search, and reading older stored documents). Results are in `shared/build/test-results/`.
+This runs the 32 shared tests in `shared/src/commonTest/`: calorie targets, search with and without accents, colours, weekly challenges, personal records, progress per exercise, food search, and reading older stored documents. The command ends with `BUILD SUCCESSFUL`, and the reports are in `shared/build/reports/tests/` and `shared/build/test-results/`. They run on your computer's JVM, so they need the Android SDK from [step 2](#2-android-sdk-android-app-and-tests) but no device or emulator.
 
 ## Try the key features
 
-Use two accounts to see everything, ideally **A on the web and B on Android**:
+This takes about 10 minutes. Use two accounts to see everything, ideally **account A on the web and account B on Android**, which also shows both platforms working together live. With only a browser, use a normal window for A and a private window for B: each keeps its own login.
 
-1. **Sign up** on both: **Create an account**, then email, username and password.
-2. **Feed:** react with 💪 🔥 👏, open the comments, tap **Send yours** to answer a post with your own workout, **Follow** someone and switch to **Following**. Search the feed for workouts, exercises or people.
-3. **Exercise guide:** tap an exercise on any post (for example *Goblet squat*) to see form tips and its animation.
-4. **Post a workout:** tap the **+** button and keep **Public**. Type `sq` and pick a squat, set sets, reps and weight, add more exercises, then **Post workout**. It's posted to the shared feed for everyone.
-5. **Private workout:** tap **+** again and choose **Private**. Add notes and the day you trained, then **Save private workout**. Only you can see it. Each exercise starts from what you did last time.
-6. **Progress:** on **Profile**, open **Progress** for a chart per exercise with the change since last time, and **My workouts** for public and private workouts together.
-7. **Food:** on **Food**, add what you ate to a meal. Search works without accents, so `mamaliga` finds *mămăligă*. Remove an entry and tap **Undo**. Open **My targets** to get daily calories and macros from your body stats, training and goal.
-8. **Buddies (both platforms, live):** on A, go to **Buddies › Group**, search B's username under **Find your friends** and tap **Add**. B's **Buddies** tab gets a badge and a **Buddy request**; tap **Accept**. Both screens update on their own, with no refresh.
-9. **Check-ins:** on **Buddies › Calendar**, tap today and **Check in** with a gym photo, a grade and **Share with my gym buddies** ticked. It appears in the other person's **Buddy feed**, where they can reply and grade it. **Group** shows everyone's gym days this week; anyone below the weekly minimum gets that week's challenge.
-10. **Settings** (gear icon on **Profile**): light, dark or auto theme, change email or password, Support the app, terms, log out, and **Delete my account**, which removes the account and all its data.
+1. **Create the accounts.** Tap **Create an account** on both, with a different username each (for example `judge_a` and `judge_b`).
+   *You should see* the **Feed**, with workouts from the demo people.
+2. **Feed.** React to a post with 💪, 🔥 or 👏, open its comments and add one, and tap **Send yours** to answer the post with a workout of your own. Tap **Follow** on someone, then switch from **Everyone** to **Following**. Search the feed (*Search workouts, exercises or people*) for `squat` or a demo person's name.
+   *You should see* the reaction count change, your comment appear, and only followed people under **Following**.
+3. **Exercise guide.** Tap an exercise on any post, for example *Goblet squat*.
+   *You should see* form tips and an animation (exercises without one say "No animation yet").
+4. **Post a public workout.** Tap the **+** button and keep **Public**. Give it a name, type `sq` and pick a squat, set the sets, reps and weight, and add a second exercise. Fill in **What is it good for?** and tick a body part under **Go easy if you have an injury in**, for example *Knees*. Tap **Post workout**.
+   *You should see* the post at the top of the Feed, and account B sees it too.
+5. **Save a private workout.** Tap **+** again and choose **Private**. Add exercises, **Notes** and the day you trained, then **Save private workout**.
+   *You should see* that it doesn't appear in the Feed. Each exercise you add starts from what you did last time.
+6. **Progress.** On **Profile**, open **Progress**.
+   *You should see* every exercise you've logged (public and private), each with a chart and the change since last time. **My workouts** lists both kinds together. **Supplements** on the same page keeps a list of what you take.
+7. **Food.** On **Food**, add something you ate to a meal. Search works without accents: `mamaliga` finds *mămăligă*. Remove the entry and tap **Undo**. Open **My targets** and fill in your body stats, training and goal.
+   *You should see* the calorie and macro rings fill up against your daily target.
+8. **Buddies, live on both platforms.** On A, go to **Buddies › Group**, search B's username under **Find your friends** and tap **Add**. On B, a badge appears on **Buddies** with a **Buddy request**: tap **Accept**.
+   *You should see* both screens update by themselves, with no refresh.
+9. **Check-ins.** On **Buddies › Calendar**, tap today and **Check in** with a gym photo and a grade, with **Share with my gym buddies** ticked.
+   *You should see* the check-in in the other account's **Buddy feed**, where they can reply and grade it. **Group** shows everyone's gym days this week; anyone below the weekly minimum gets that week's challenge.
+10. **Settings** (gear icon on **Profile**). Switch between light, dark and auto theme, and look at **Support the app** and the terms. **Delete my account** removes the account and all its data; use it on the test accounts when you're done.
+
+Where each feature lives in the code (all in `shared/src/commonMain/kotlin/app/setmate/`):
+
+| Feature | Screens | Logic and data |
+| ------- | ------- | -------------- |
+| Sign up, log in, reset password | `ui/AuthScreens.kt` | `data/Repo.kt` |
+| Feed, posting, comments, reactions, exercise guide, injury tags | `ui/FeedScreen.kt` | `data/Repo.kt`, `Logic.kt` (search) |
+| Food and daily targets | `ui/FoodScreen.kt` | `Logic.kt` (targets), `Content.kt` (foods) |
+| Progress and records | `ui/ProgressUi.kt`, `ui/ProfileScreen.kt` | `Logic.kt` |
+| Buddies, check-ins, challenges | `ui/BuddiesScreen.kt` | `Logic.kt` (challenges), `data/Repo.kt` |
+| Profile and settings | `ui/ProfileScreen.kt` | `AppModel.kt` |
 
 ## How the code is shared
 
@@ -134,8 +250,8 @@ The platform-specific parts sit behind small seams:
 - **Accounts:** sign up with email, username and password; log in with your email; **Forgot password?** emails a reset link
 - **Feed (shared):** everyone's workout posts, newest first, with reactions, comments and **Send yours**; follow people and see only them under **Following**; search people, exercises and workouts; delete your own posts
 - **Exercise guide:** tap any exercise for form tips and its animation (or "No animation yet")
-- **Add a workout (the + button):** **Public** (posted to the feed) or **Private** (only you can see it, saved in your profile, with notes and the day you trained). Type a letter or two to pick exercises, then set sets, reps and weight; each exercise starts from what you did last time
-- **Food:** log what you eat per meal from 142 foods in 12 groups (meat and fish, dairy, Romanian food, takeaway, drinks, supplements and more), with Undo, and calories and protein, carbs and fat rings against your daily target
+- **Add a workout (the + button):** **Public** (posted to the feed, with what it's good for and which injuries to go easy with) or **Private** (only you can see it, saved in your profile, with notes and the day you trained). Type a letter or two to pick exercises, then set sets, reps and weight; each exercise starts from what you did last time
+- **Food:** log what you eat per meal from 142 foods in 12 groups (meat and fish, dairy, Romanian food, takeaway, drinks, supplements and more) or add a custom food, with Undo, and calories and protein, carbs and fat rings against your daily target
 - **My targets (in Food):** daily calories and macros from your body stats, workouts and goal
 - **Profile:** time in the gym, measurements, personal records, **Progress** (every exercise you've logged, public and private, with a chart from workout to workout and the change since last time), **My workouts**, supplements, who you follow
 - **Settings (gear icon on the profile):** change email (confirmed by a link to the new address) or password, log out, light, dark or auto theme, Support the app, terms, **Delete my account** (removes the account and all its data)
@@ -166,7 +282,7 @@ The Firebase project is `gimmy-f54af` (an internal ID users never see), with its
 
 ## Run everything locally with the Firebase emulators
 
-The **Firebase emulators** run Authentication, Firestore and Hosting on your computer, so you can try the app without touching the live data. They need Java 21 and the Firebase CLI (`npm install -g firebase-tools`; no login is needed for this).
+The **Firebase emulators** run Authentication, Firestore and Hosting on your computer, so you can try the app without touching the live data. They need JDK 21, Node.js and the Firebase CLI (`npm install -g firebase-tools`; no Firebase login is needed for this). Stop anything else that uses port 8080 first, such as `wasmJsBrowserProductionRun`.
 
 ```
 ./gradlew :shared:wasmJsBrowserDistribution
@@ -174,9 +290,24 @@ firebase emulators:start --only auth,firestore,hosting --project demo-gimmy
 ```
 
 - **Web:** open **http://localhost:5000/?emulator**. The `?emulator` switch only works on `localhost` and is remembered for the browser tab.
-- **Android emulator:** install a debug or staging build, then run `adb shell run-as app.setmate touch files/use-emulator` and restart the app. It then talks to the emulators on your computer (`10.0.2.2`). Release builds ignore this.
+- **Android emulator:** install a debug or staging build, then run `adb shell run-as app.setmate touch files/use-emulator` and restart the app. It then talks to the emulators on your computer (`10.0.2.2`). Release builds ignore this. To go back to the live data, run `adb shell run-as app.setmate rm files/use-emulator` and restart the app.
 
-The emulator dashboard (accounts and data) is at http://localhost:4000. The emulators start empty and wipe their data when you stop them.
+The emulator dashboard (accounts and data) is at http://localhost:4000. The emulators start empty (no demo people) and wipe their data when you stop them.
+
+## Troubleshooting
+
+| Problem | Fix |
+| ------- | --- |
+| `./gradlew: Permission denied` (macOS, Linux) | Run `chmod +x gradlew` once. |
+| `SDK location not found` | Set `ANDROID_HOME`, or add `sdk.dir=...` to `local.properties` ([step 2](#2-android-sdk-android-app-and-tests)). |
+| An error about a missing Android platform or build-tools, or unaccepted licences | Run `sdkmanager --licenses`, then `sdkmanager "platforms;android-37.2" "build-tools;36.0.0"`. |
+| Gradle complains about the Java version | `java -version` must say 21. Point `JAVA_HOME` at a JDK 21 and open a new terminal. |
+| `adb` or `sdkmanager` not found | Use the full path (`<sdk>/platform-tools/adb`, `<sdk>/cmdline-tools/latest/bin/sdkmanager`) or add those folders to your `PATH`. |
+| `installDebug` says no connected devices | Start the emulator or connect the phone first; `adb devices` must list it as `device`, not `unauthorized` (accept the prompt on the phone). |
+| The web server won't start on port 8080 | Something else uses the port (for example the Firestore emulator); stop it and run the command again. |
+| The page says the browser is too old | Use Chrome or Edge 119+, Firefox 120+ or Safari 18.2+. |
+| Gradle runs out of memory | Close other large programs; Gradle may use up to 4 GB. |
+| The first build seems stuck | It's downloading Gradle, the libraries and Node.js; give it a few minutes. |
 
 ## Publishing (project owner)
 
@@ -197,7 +328,7 @@ The web build caches well: `index.html`, `setmate.js` and `sw.js` are checked on
 - **Free plan limits (Spark):** 1 GB of database storage, 50,000 reads and 20,000 writes a day, 10 GB of hosting storage and 360 MB of hosting downloads a day. The web app is about 4 MB on a first visit (cached after that) and the exercise videos are 2–7 MB each.
 - The web app needs a current browser (Chrome or Edge 119+, Firefox 120+, Safari 18.2+); older ones get a clear message instead of a blank page.
 - Pro features are free for everyone for now. No payments are taken.
-- Calorie targets are estimates (Mifflin-St Jeor formula), not medical advice.
+- Calorie targets are estimates (Mifflin-St Jeor formula), not medical advice. Injury tags on workouts are friendly tips, not medical advice either.
 - Only your name and username are searchable; check-ins are seen only by buddies, and only the ones you share; private workouts are seen only by you.
 
 ## License and credits
