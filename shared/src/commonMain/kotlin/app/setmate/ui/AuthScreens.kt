@@ -111,10 +111,10 @@ fun AuthScreen(model: AppModel) {
 
     AuthColumn {
         if (model.signedOutNote) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.yellow).padding(16.dp)) {
-                Txt("You were logged out", Ty.bodyStrong, C.iron)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(C.accent.copy(alpha = if (C.dark) 0.22f else 0.12f)).padding(16.dp)) {
+                Txt("You were logged out", Ty.bodyStrong, C.ink)
                 Gap(2.dp)
-                Txt("Your password was changed or your account was signed out on another device. Please log in again.", Ty.small, C.iron)
+                Txt("Your password was changed or your account was signed out on another device. Please log in again.", Ty.small, C.ink)
             }
             Gap(24.dp)
         }

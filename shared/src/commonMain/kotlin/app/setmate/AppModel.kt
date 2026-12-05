@@ -20,6 +20,7 @@ import app.setmate.data.Reply
 import app.setmate.data.Repo
 import app.setmate.data.User
 import app.setmate.data.UserError
+import app.setmate.data.Workout
 import app.setmate.platform.Doc
 import app.setmate.platform.FireException
 import app.setmate.platform.Problem
@@ -42,6 +43,8 @@ sealed interface Sheet {
     data object NewPost : Sheet
     data class SendWorkout(val post: Post) : Sheet
     data class DeletePost(val id: String) : Sheet
+    data class DeleteWorkout(val id: String) : Sheet
+    data class Progress(val key: String) : Sheet
     data class Guide(val name: String) : Sheet
     data class CheckIn(val day: String) : Sheet
     data class ViewCheckIn(val day: String) : Sheet
@@ -87,6 +90,7 @@ class AppModel(private val scope: CoroutineScope) {
         toast("Couldn’t save your $what: ${explain(e)}")
         feedLoadedAt = 0
         food.clear()
+        scope.launch { reloadMine() }
     }
 
     // ---- Session ----
@@ -121,6 +125,16 @@ class AppModel(private val scope: CoroutineScope) {
     var feedFilter by mutableStateOf("all")
     var feedQuery by mutableStateOf("")
     var myPosts by mutableStateOf<List<Post>?>(null)
+
+    /** Your private workouts (only you can see them). */
+    var myWorkouts by mutableStateOf<List<Workout>?>(null)
+
+    /** The choice in "Add a workout", remembered for next time. */
+    var postPrivate by mutableStateOf(platform.getPref("setmate-private") == "1")
+        private set
+
+    /** The private workout just saved: the profile scrolls to it and opens it. */
+    var justSaved by mutableStateOf<String?>(null)
     val openThreads = mutableStateListOf<String>()
     val comments = mutableStateMapOf<String, List<Comment>>()
 
@@ -267,7 +281,7 @@ class AppModel(private val scope: CoroutineScope) {
         sheet = null
         settingsOpen = false
         posts.clear(); feedLast = null; feedMore = false; feedLoadedAt = 0; feedBusy = false
-        feedQuery = ""; feedFilter = "all"; myPosts = null; openThreads.clear(); comments.clear()
+        feedQuery = ""; feedFilter = "all"; myPosts = null; myWorkouts = null; justSaved = null; openThreads.clear(); comments.clear()
         incoming = emptyList(); outgoing = emptyList(); buddyIds = null; cards.clear(); buddyCks = emptyList()
         budLoaded = false; budError = ""; replies.clear(); budView = BudView.Calendar
         checkins.clear(); loadedMonths.clear(); calMonth = today().take(7)
@@ -529,9 +543,38 @@ class AppModel(private val scope: CoroutineScope) {
         }
     }
 
-    fun loadMyPosts() {
-        if (myPosts != null) return
-        scope.launch { quietly { myPosts = repo.myPosts() } }
+    /** Loads your shared posts and private workouts for the profile (once). */
+    fun loadMine() {
+        if (myPosts == null) scope.launch { quietly { myPosts = repo.myPosts() } }
+        if (myWorkouts == null) scope.launch { loadWorkouts() }
+    }
+
+    private suspend fun loadWorkouts() {
+        try {
+            myWorkouts = repo.myWorkouts()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            myWorkouts = myWorkouts ?: emptyList()
+            toast("Couldn’t load your private workouts: ${explain(e)}")
+        }
+    }
+
+    /** After a save the server refused: read your workouts again, if they were loaded. */
+    private suspend fun reloadMine() {
+        if (user == null) return
+        if (myPosts != null) quietly { myPosts = repo.myPosts() }
+        if (myWorkouts != null) quietly { myWorkouts = repo.myWorkouts() }
+    }
+
+    /** All your workouts, shared and private, for progress. */
+    fun history(): List<Logged> =
+        myPosts.orEmpty().map { Logged(it.id, it.title, it.at, it.ex, private = false) } +
+            myWorkouts.orEmpty().map { Logged(it.id, it.title, it.at, it.ex, private = true) }
+
+    fun choosePrivate(on: Boolean) {
+        postPrivate = on
+        platform.setPref("setmate-private", if (on) "1" else null)
     }
 
     private fun replacePost(id: String, f: (Post) -> Post) {
@@ -600,6 +643,44 @@ class AppModel(private val scope: CoroutineScope) {
         }
     }
 
+    /** Saves a workout only you can see; [day] is the day you trained. */
+    suspend fun savePrivate(title: String, ex: List<String>, notes: String, day: String): Boolean {
+        if (title.isBlank() || ex.isEmpty()) {
+            toast("Add a workout name and at least one exercise")
+            return false
+        }
+        return try {
+            // today: now; an earlier day: midday, so it sorts within that day
+            val at = if (day == today()) platform.now() else dayStartMillis(day) + 12 * 3_600_000L
+            val w = repo.saveWorkout(title.trim(), ex, notes.trim(), at)
+            if (myWorkouts == null) loadWorkouts()
+            myWorkouts = (myWorkouts.orEmpty().filter { it.id != w.id } + w).sortedByDescending { it.at }
+            if (myPosts == null) quietly { myPosts = repo.myPosts() }
+            tab = Tab.Profile
+            settingsOpen = false
+            justSaved = w.id
+            toast(if (w.pending) "Saved on your phone. Only you can see it" else "Saved to your profile. Only you can see it")
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            toast(explain(e))
+            false
+        }
+    }
+
+    suspend fun deleteWorkout(id: String): Boolean = try {
+        repo.deleteWorkout(id)
+        myWorkouts = myWorkouts?.filter { it.id != id }
+        toast("Workout deleted")
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        toast(explain(e))
+        false
+    }
+
     suspend fun publish(title: String, ex: List<String>, good: String, avoid: List<String>): Boolean {
         if (title.isBlank() || ex.isEmpty()) {
             toast("Add a workout name and at least one exercise")
@@ -635,10 +716,11 @@ class AppModel(private val scope: CoroutineScope) {
         false
     }
 
-    /** Exercise names for suggestions: from the feed and the guide. */
+    /** Exercise names for suggestions: your own workouts first, then the feed and the guide. */
     fun exerciseNames(): List<String> {
         val m = LinkedHashMap<String, String>()
-        posts.forEach { p -> p.ex.forEach { x -> cleanExercise(x).let { if (it.isNotEmpty()) m[it.lowercase()] = it } } }
+        history().sortedByDescending { it.at }.forEach { w -> w.ex.forEach { x -> cleanExercise(x).let { if (it.isNotEmpty() && it.lowercase() !in m) m[it.lowercase()] = it } } }
+        posts.forEach { p -> p.ex.forEach { x -> cleanExercise(x).let { if (it.isNotEmpty() && it.lowercase() !in m) m[it.lowercase()] = it } } }
         GUIDES.forEach { m[it.name.lowercase()] = it.name }
         return m.values.toList()
     }

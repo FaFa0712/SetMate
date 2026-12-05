@@ -44,6 +44,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key as keyOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -187,6 +196,8 @@ private fun Main(model: AppModel) {
                 BottomBar(model)
             }
         }
+        // behind the phone's status bar: scrolled content doesn't run into the clock and icons
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(C.bg))
     }
 }
 
@@ -233,11 +244,11 @@ private fun BottomBar(model: AppModel) {
             TABS.take(2).forEach { BarItem(model, it, Modifier.weight(1f)) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape).background(C.yellow)
-                        .tap(label = "Post a workout") { model.sheet = Sheet.NewPost }
-                        .semantics { contentDescription = "Post a workout" },
+                    Modifier.size(52.dp).clip(CircleShape).background(C.brandRound)
+                        .tap(label = "Add a workout") { model.sheet = Sheet.NewPost }
+                        .semantics { contentDescription = "Add a workout" },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Plus, tint = C.iron, size = 24.dp) }
+                ) { Icon(Icons.Plus, tint = C.onAccent, size = 24.dp) }
             }
             TABS.drop(2).forEach { BarItem(model, it, Modifier.weight(1f)) }
         }
@@ -254,7 +265,7 @@ private fun BarItem(model: AppModel, item: TabItem, modifier: Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.size(5.dp).clip(CircleShape).background(if (on) C.yellow else Color.Transparent))
+        Box(Modifier.size(5.dp).clip(CircleShape).background(if (on) C.accent else Color.Transparent))
         Gap(4.dp)
         Box {
             Icon(item.icon, tint = if (on) C.ink else C.faint, size = 24.dp)
@@ -293,7 +304,7 @@ private fun Rail(model: AppModel, modifier: Modifier) {
             Gap(4.dp)
         }
         Gap(20.dp)
-        Btn("Post a workout", { model.sheet = Sheet.NewPost }, Modifier.fillMaxWidth(), icon = Icons.Plus)
+        Btn("Add a workout", { model.sheet = Sheet.NewPost }, Modifier.fillMaxWidth(), icon = Icons.Plus)
     }
 }
 
@@ -324,8 +335,15 @@ private fun SheetHost(model: AppModel) {
             exit = slideOutVertically(tween(200)) { it / (if (wide) 6 else 1) } + fadeOut(tween(160)),
         ) {
             val shape = if (wide) RoundedCornerShape(28.dp) else RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            // keyboard: focus moves into the sheet when it opens, and Escape closes it
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(shown) { if (shown != null) quietly { focus.requestFocus() } }
             Box(
                 Modifier.widthIn(max = 580.dp).fillMaxWidth()
+                    .onPreviewKeyEvent { e ->
+                        if (e.keyOf == Key.Escape && e.type == KeyEventType.KeyDown) { close(); true } else false
+                    }
+                    .focusRequester(focus).focusable()
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .heightIn(max = maxH * (if (wide) 0.88f else 0.94f))
                     .clip(shape).background(C.surface)
@@ -361,7 +379,7 @@ private fun ToastHost(model: AppModel) {
                                     .clickable(role = Role.Button) { model.toasts.remove(t); t.onAction?.invoke() }
                                     .padding(horizontal = 12.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Txt(t.action, Ty.button, if (C.dark) C.iron else C.yellow) }
+                            ) { Txt(t.action, Ty.button, C.toastAction) }
                         }
                     }
                 }
@@ -377,11 +395,12 @@ fun QuoteBlock(model: AppModel, slot: String, pool: String = "gen", big: Boolean
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(C.surface).padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)) {
             // the bar runs the height of the quote, one line or three (drawn, not measured:
             // intrinsic sizes can wrap a nearly full line that really fits on one)
-            val bar = C.yellow
+            val palette = C
             Row(Modifier.drawBehind {
                 val w = 4.dp.toPx()
                 val inset = 4.dp.toPx()
-                drawRoundRect(bar, Offset(0f, inset), Size(w, (size.height - 2 * inset).coerceAtLeast(w)), CornerRadius(w / 2))
+                val h = (size.height - 2 * inset).coerceAtLeast(w)
+                drawRoundRect(palette.brandVertical(inset, inset + h), Offset(0f, inset), Size(w, h), CornerRadius(w / 2))
             }) {
                 HGap(18.dp)
                 Txt(text, Ty.heading.copy(fontSize = 18.sp, lineHeight = 26.sp), C.ink, Modifier.weight(1f).padding(end = 8.dp))
@@ -393,7 +412,7 @@ fun QuoteBlock(model: AppModel, slot: String, pool: String = "gen", big: Boolean
         }
     } else {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 2.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.padding(top = 3.dp).width(3.dp).height(18.dp).clip(CircleShape).background(C.yellow))
+            Box(Modifier.padding(top = 3.dp).width(3.dp).height(18.dp).clip(CircleShape).background(C.brandVertical()))
             HGap(12.dp)
             Txt(text, Ty.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), C.muted, Modifier.weight(1f))
         }

@@ -36,6 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 //   users/{uid}/checkins/{day}/replies/{id}  buddies' replies on a check-in
 //   users/{uid}/replies/{id}    replies kept by older versions
 //   users/{uid}/food/{id}       food log entries
+//   users/{uid}/workouts/{id}   private workouts (only the owner can read them)
 //   usernames/{name}            { uid }  keeps usernames unique
 //   profiles/{uid}              public card: name, username, colour (searchable)
 //   buddyRequests/{from_to}     a pending "be my gym buddy" request
@@ -426,6 +427,21 @@ class Repo(private val scope: CoroutineScope, private val onLateFailure: (what: 
     }
 
     // =================================================================
+    // PRIVATE WORKOUTS: only you can see them (users/{uid}/workouts)
+    // =================================================================
+    suspend fun myWorkouts(): List<Workout> =
+        store.query(Query(sub("workouts"))).mapNotNull { d -> d.data?.let { Workout.from(d.id, it) } }.sortedByDescending { it.at }
+
+    suspend fun saveWorkout(title: String, ex: List<String>, notes: String, at: Long): Workout {
+        val id = store.newId(sub("workouts"))
+        val w = Workout(id, title.take(60), ex.take(30).map { it.take(80) }, notes.take(300), at)
+        val pending = commit(listOf(Write.Set(sub("workouts") + "/" + id, w.toMap() + ("createdAt" to ServerTime))), "private workout")
+        return w.copy(pending = pending)
+    }
+
+    suspend fun deleteWorkout(id: String) = writeNow(listOf(Write.Delete(sub("workouts") + "/" + id)))
+
+    // =================================================================
     // FOOD LOG
     // =================================================================
     suspend fun food(day: String): List<FoodEntry> =
@@ -464,7 +480,7 @@ class Repo(private val scope: CoroutineScope, private val onLateFailure: (what: 
         val pairs = store.query(Query("buddies", where = listOf(Where("members", Op.ArrayContains, me))))
         writeNow((incoming + outgoing + pairs).map { Write.Delete(it.path) })
         quietly { writeNow(listOf(Write.Delete("profiles/$me"))) }
-        for (name in listOf("food", "checkins", "replies")) writeNow(store.query(Query(sub(name))).map { Write.Delete(it.path) })
+        for (name in listOf("food", "checkins", "replies", "workouts")) writeNow(store.query(Query(sub(name))).map { Write.Delete(it.path) })
         // shared feed: your posts (with their comments), your comments elsewhere, your reactions
         for (p in store.query(Query("posts", where = listOf(Where("uid", Op.Eq, me))))) deletePost(p.id)
         for (c in store.query(Query("comments", collectionGroup = true, where = listOf(Where("uid", Op.Eq, me))))) {

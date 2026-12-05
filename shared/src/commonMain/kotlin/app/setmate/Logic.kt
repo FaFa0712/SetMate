@@ -62,6 +62,12 @@ fun localEpochDay(millis: Long = platform.now()): Long =
     floor((millis + platform.utcOffsetMinutes(millis) * 60_000L).toDouble() / DAY_MS).toLong()
 
 fun today(): String = isoDay(localEpochDay())
+
+/** Local midnight at the start of [day], in milliseconds since 1970. */
+fun dayStartMillis(day: String): Long {
+    val utc = (epochDay(day) ?: localEpochDay()) * DAY_MS
+    return utc - platform.utcOffsetMinutes(utc) * 60_000L
+}
 fun dayOffset(day: String, by: Int): String = isoDay((epochDay(day) ?: localEpochDay()) + by)
 fun daysAgo(day: String): Long = localEpochDay() - (epochDay(day) ?: Long.MIN_VALUE / 2)
 fun localHour(): Int {
@@ -223,26 +229,190 @@ fun challengeFor(id: String, week: String = weekKey()): String {
 // =====================================================================
 // EXERCISES: names in posts, suggestions while typing
 // =====================================================================
-/** "Bench press 4×8" -> "Bench press" */
-fun cleanExercise(s: String): String = s.replace(Regex("\\s+\\d+\\s*[×x].*$", RegexOption.IGNORE_CASE), "").trim()
+/**
+ * One exercise of a workout, stored as a line of text so every version of the app
+ * can show it: "Bench press 4×8 · 80 kg", "Plank 3×45s", "Pull-up".
+ * [sets] is 0 and [reps] empty when they weren't given; [kg] is 0 without a weight.
+ */
+data class Lift(val name: String, val sets: Int, val reps: String, val kg: Double) {
+    /** "4×8 · 80 kg", "4×8", "80 kg" or "" */
+    val detail: String
+        get() = listOfNotNull(
+            if (sets > 0 && reps.isNotEmpty()) "$sets×$reps" else null,
+            if (kg > 0) "${fmt1(kg)} kg" else null,
+        ).joinToString(" · ")
 
-/** "Bench press 4x8" -> ("Bench press", "4×8"); "Plank" -> ("Plank", "") */
-fun exerciseParts(x: String): Pair<String, String> {
-    val m = Regex("\\s+(\\d+\\s*[×x]\\s*\\S+)\\s*$", RegexOption.IGNORE_CASE).find(x) ?: return x to ""
-    return x.substring(0, m.range.first) to m.groupValues[1].replace(Regex("\\s*[×x]\\s*", RegexOption.IGNORE_CASE), "×")
+    /** As stored: the weight always follows a "·", so it can be read back. */
+    val line: String
+        get() = name + (if (sets > 0 && reps.isNotEmpty()) " $sets×$reps" else "") + (if (kg > 0) " · ${fmt1(kg)} kg" else "")
 }
 
-/** "Bench press" + 4 sets + "8" -> "Bench press 4×8" */
-fun exerciseLine(name: String, sets: String, reps: String): String {
+// name, then optionally "4×8" (or "4 x 8"), then optionally "· 80 kg" (or "@ 80kg")
+private val LIFT = Regex(
+    "^(.*?)(?:\\s+(\\d{1,3})\\s*[×x]\\s*([^\\s·@]+))?(?:\\s*[·@]\\s*(\\d{1,4}(?:[.,]\\d{1,2})?)\\s*kg)?\\s*$",
+    RegexOption.IGNORE_CASE,
+)
+
+/** Reads a stored exercise line back. Text that doesn't follow the pattern is all name. */
+fun parseLift(line: String): Lift {
+    val t = line.trim()
+    val m = LIFT.find(t) ?: return Lift(t, 0, "", 0.0)
+    val name = m.groupValues[1].trim()
+    if (name.isEmpty()) return Lift(t, 0, "", 0.0)
+    return Lift(name, m.groupValues[2].toIntOrNull() ?: 0, m.groupValues[3], num(m.groupValues[4]))
+}
+
+/** "Bench press 4×8 · 80 kg" -> "Bench press" */
+fun cleanExercise(s: String): String = parseLift(s).name
+
+/** "Bench press 4x8" -> ("Bench press", "4×8"); "Plank" -> ("Plank", "") */
+fun exerciseParts(x: String): Pair<String, String> = parseLift(x).let { it.name to it.detail }
+
+/** "Bench press" + 4 sets + "8" (+ 80 kg) -> "Bench press 4×8 · 80 kg" */
+fun exerciseLine(name: String, sets: String, reps: String, kg: String = ""): String {
     val s = sets.trim().toIntOrNull()
-    val r = reps.trim()
-    return name + if (s != null && s > 0 && r.isNotEmpty()) " $s×$r" else ""
+    val r = reps.trim().replace(Regex("\\s+"), "")
+    val w = num(kg).coerceIn(0.0, 9999.0)
+    return Lift(name.trim(), if (s != null && s > 0 && r.isNotEmpty()) s else 0, if (s != null && s > 0) r else "", r1(w)).line
 }
 
 /** About how long a workout takes: 2.5 minutes a set, at least 10. */
 fun workoutMinutes(ex: List<String>): Int {
-    val sets = ex.sumOf { exerciseParts(it).second.substringBefore('×').toIntOrNull() ?: 3 }
+    val sets = ex.sumOf { parseLift(it).sets.takeIf { s -> s > 0 } ?: 3 }
     return max(10, ((sets * 2.5) / 5).roundToInt() * 5)
+}
+
+// =====================================================================
+// PROGRESS: each exercise compared with the last time you logged it
+// =====================================================================
+/** A workout of yours (shared or private), as used for progress. */
+data class Logged(val id: String, val title: String, val at: Long, val ex: List<String>, val private: Boolean)
+
+/** The same exercise written slightly differently ("bench press ", "Bench  Press") counts as one. */
+fun exerciseKey(name: String): String = fold(name.trim().lowercase()).replace(SPACES, " ")
+
+/** Reps as a number: "8" -> 8, "8-10" -> 8; a time such as "45s" isn't reps. */
+fun repsCount(reps: String): Int? = if (reps.endsWith("s", ignoreCase = true)) null else Regex("^\\d{1,3}").find(reps)?.value?.toIntOrNull()
+
+/** A time such as "45s" or "60 s" -> seconds. */
+fun repsSeconds(reps: String): Int? = Regex("^(\\d{1,4})\\s*s(ec)?$", RegexOption.IGNORE_CASE).find(reps.trim())?.groupValues?.get(1)?.toIntOrNull()
+
+/** How an exercise compares with the previous time: [dir] 1 = better, -1 = less, 0 = the same. */
+data class Change(val text: String, val dir: Int)
+
+fun compareLifts(now: Lift, before: Lift): Change {
+    if (now.kg > 0 && before.kg > 0 && abs(now.kg - before.kg) >= 0.05) {
+        val d = now.kg - before.kg
+        return Change((if (d > 0) "+" else "−") + fmt1(abs(d)) + " kg", if (d > 0) 1 else -1)
+    }
+    if (now.kg > 0 && before.kg <= 0) return Change("Now with ${fmt1(now.kg)} kg", 1)
+    val rn = repsCount(now.reps)
+    val rb = repsCount(before.reps)
+    if (rn != null && rb != null && rn != rb) {
+        val d = rn - rb
+        return Change((if (d > 0) "+" else "−") + "${abs(d)} ${if (abs(d) == 1) "rep" else "reps"}", if (d > 0) 1 else -1)
+    }
+    val sn = repsSeconds(now.reps)
+    val sb = repsSeconds(before.reps)
+    if (sn != null && sb != null && sn != sb) {
+        val d = sn - sb
+        return Change((if (d > 0) "+" else "−") + "${abs(d)} s", if (d > 0) 1 else -1)
+    }
+    if (now.sets > 0 && before.sets > 0 && now.sets != before.sets) {
+        val d = now.sets - before.sets
+        return Change((if (d > 0) "+" else "−") + "${abs(d)} ${if (abs(d) == 1) "set" else "sets"}", if (d > 0) 1 else -1)
+    }
+    return Change("Same as last time", 0)
+}
+
+/** The heavier of two logs of one exercise (heavier weight, then more reps, then more sets). */
+private fun better(a: Lift, b: Lift): Lift = when {
+    a.kg != b.kg -> if (a.kg > b.kg) a else b
+    (repsCount(a.reps) ?: 0) != (repsCount(b.reps) ?: 0) -> if ((repsCount(a.reps) ?: 0) > (repsCount(b.reps) ?: 0)) a else b
+    (repsSeconds(a.reps) ?: 0) != (repsSeconds(b.reps) ?: 0) -> if ((repsSeconds(a.reps) ?: 0) > (repsSeconds(b.reps) ?: 0)) a else b
+    else -> if (a.sets >= b.sets) a else b
+}
+
+/** One exercise in one workout. */
+data class Session(val at: Long, val workoutId: String, val title: String, val lift: Lift)
+
+/** What changed for each exercise of a workout since the last time it was logged (by exercise key). */
+fun changesFor(w: Logged, all: List<Logged>): Map<String, Pair<Change, Session>> {
+    val out = LinkedHashMap<String, Pair<Change, Session>>()
+    val earlier = all.filter { it.id != w.id && (it.at < w.at || (it.at == w.at && it.id < w.id)) }.sortedByDescending { it.at }
+    for (line in w.ex) {
+        val lift = parseLift(line)
+        val key = exerciseKey(lift.name)
+        if (key.isEmpty() || key in out) continue
+        val mine = w.ex.map(::parseLift).filter { exerciseKey(it.name) == key }.reduce(::better)
+        for (e in earlier) {
+            val prev = e.ex.map(::parseLift).filter { exerciseKey(it.name) == key }
+            if (prev.isEmpty()) continue
+            val p = prev.reduce(::better)
+            out[key] = compareLifts(mine, p) to Session(e.at, e.id, e.title, p)
+            break
+        }
+    }
+    return out
+}
+
+/** What a progress line measures: weight if any log has one, else reps, else time. */
+enum class Measure(val unit: String) { Kg("kg"), Reps("reps"), Seconds("s") }
+
+/** An exercise across your workouts, oldest first. */
+data class ExerciseProgress(val name: String, val measure: Measure, val sessions: List<Session>) {
+    fun value(s: Session): Double = when (measure) {
+        Measure.Kg -> s.lift.kg
+        Measure.Reps -> (repsCount(s.lift.reps) ?: 0).toDouble()
+        Measure.Seconds -> (repsSeconds(s.lift.reps) ?: 0).toDouble()
+    }
+
+    val latest: Session get() = sessions.last()
+    val change: Change? get() = if (sessions.size < 2) null else compareLifts(sessions.last().lift, sessions[sessions.size - 2].lift)
+
+    /** Change from the first log to the latest, in the measure's unit. */
+    val total: Double get() = value(sessions.last()) - value(sessions.first())
+}
+
+/**
+ * Every exercise you've logged with a weight, reps or time, most recently trained
+ * first. Sessions without that measure (e.g. one logged without a weight) are left
+ * out of its line, so the line never drops to 0.
+ */
+fun progressOf(all: List<Logged>): List<ExerciseProgress> {
+    val byKey = LinkedHashMap<String, MutableList<Session>>()
+    for (w in all.sortedWith(compareBy<Logged> { it.at }.thenBy { it.id })) {
+        val best = LinkedHashMap<String, Lift>()
+        for (line in w.ex) {
+            val l = parseLift(line)
+            val k = exerciseKey(l.name)
+            if (k.isEmpty()) continue
+            best[k] = best[k]?.let { better(it, l) } ?: l
+        }
+        best.forEach { (k, l) -> byKey.getOrPut(k) { mutableListOf() } += Session(w.at, w.id, w.title, l) }
+    }
+    return byKey.values.mapNotNull { list ->
+        val measure = when {
+            list.any { it.lift.kg > 0 } -> Measure.Kg
+            list.any { repsCount(it.lift.reps) != null } -> Measure.Reps
+            list.any { repsSeconds(it.lift.reps) != null } -> Measure.Seconds
+            else -> return@mapNotNull null
+        }
+        val kept = list.filter {
+            when (measure) {
+                Measure.Kg -> it.lift.kg > 0
+                Measure.Reps -> repsCount(it.lift.reps) != null
+                Measure.Seconds -> repsSeconds(it.lift.reps) != null
+            }
+        }
+        ExerciseProgress(kept.last().lift.name.replace(SPACES, " ").replaceFirstChar { it.uppercase() }, measure, kept)
+    }.sortedByDescending { it.latest.at }
+}
+
+/** The last time you logged [name], for filling in a new workout. */
+fun lastLift(name: String, all: List<Logged>): Lift? {
+    val k = exerciseKey(name)
+    return all.sortedByDescending { it.at }.firstNotNullOfOrNull { w -> w.ex.map(::parseLift).filter { exerciseKey(it.name) == k }.takeIf { it.isNotEmpty() }?.reduce(::better) }
 }
 
 /** "Romanian deadlift" -> "romanian-deadlift" (the animation's file name). */

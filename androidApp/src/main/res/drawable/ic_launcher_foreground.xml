@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The Setmate plate in the violet-to-green gradient (same as the web's icons/mark.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#F5C400" android:fillType="evenOdd"
-        android:pathData="M23,54A31,31 0,1 1,85 54A31,31 0,1 1,23 54ZM43,54A11,11 0,1 0,65 54A11,11 0,1 0,43 54Z" />
-    <path android:strokeColor="#C99F00" android:strokeWidth="1.6" android:fillColor="#00000000"
+    <path android:fillType="evenOdd"
+        android:pathData="M23,54A31,31 0,1 1,85 54A31,31 0,1 1,23 54ZM43,54A11,11 0,1 0,65 54A11,11 0,1 0,43 54Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="32.1" android:startY="32.1" android:endX="75.9" android:endY="75.9">
+                <item android:offset="0" android:color="#FF6A4CE2" />
+                <item android:offset="0.3" android:color="#FF5A52E2" />
+                <item android:offset="0.55" android:color="#FF265AD9" />
+                <item android:offset="0.78" android:color="#FF00738C" />
+                <item android:offset="1" android:color="#FF12884A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#38000000" android:strokeWidth="1.6" android:fillColor="#00000000"
         android:pathData="M27.5,54A26.5,26.5 0,1 1,80.5 54A26.5,26.5 0,1 1,27.5 54Z" />
     <path android:fillColor="#E4E6E1" android:fillType="evenOdd"
         android:pathData="M43,54A11,11 0,1 1,65 54A11,11 0,1 1,43 54ZM48.5,54A5.5,5.5 0,1 0,59.5 54A5.5,5.5 0,1 0,48.5 54Z" />

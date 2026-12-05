@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
-    <path android:fillColor="#F5C400" android:pathData="M4,24A20,20 0,1 1,44 24A20,20 0,1 1,4 24Z" />
-    <path android:fillColor="#17191C" android:pathData="M22.4,15h3.2v7.4h7.4v3.2h-7.4v7.4h-3.2v-7.4h-7.4v-3.2h7.4z" />
+    <path android:pathData="M4,24A20,20 0,1 1,44 24A20,20 0,1 1,4 24Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="9.86" android:startY="9.86" android:endX="38.14" android:endY="38.14">
+                <item android:offset="0" android:color="#FF6A4CE2" />
+                <item android:offset="0.3" android:color="#FF5A52E2" />
+                <item android:offset="0.55" android:color="#FF265AD9" />
+                <item android:offset="0.78" android:color="#FF00738C" />
+                <item android:offset="1" android:color="#FF12884A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFF" android:pathData="M22.4,15h3.2v7.4h7.4v3.2h-7.4v7.4h-3.2v-7.4h-7.4v-3.2h7.4z" />
 </vector>

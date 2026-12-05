@@ -197,6 +197,16 @@ data class Post(
     }
 }
 
+/** A private workout, stored in users/{uid}/workouts: only its owner can read it. */
+data class Workout(val id: String, val title: String, val ex: List<String>, val notes: String, val at: Long, val pending: Boolean = false) {
+    fun toMap(): Map<String, Any?> = mapOf("title" to title, "ex" to ex, "good" to notes, "at" to at)
+
+    companion object {
+        fun from(id: String, d: Map<String, Any?>) =
+            Workout(id, d.text("title").ifBlank { "Workout" }, d.strings("ex"), d.text("good"), d.long("at"))
+    }
+}
+
 data class Comment(val id: String, val uid: String, val n: String, val t: String, val k: Boolean, val at: Long, val pending: Boolean = false) {
     companion object {
         fun from(id: String, d: Map<String, Any?>) = Comment(id, d.text("uid"), d.text("n").trim().ifEmpty { "Setmate member" }, d.text("t"), d["k"] == true || d["k"] == 1L, d.long("at"))

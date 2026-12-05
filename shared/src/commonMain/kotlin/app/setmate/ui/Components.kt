@@ -71,7 +71,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
@@ -201,7 +200,7 @@ fun Btn(
     val bg: Color
     val fg: Color
     when (kind) {
-        BtnKind.Primary -> { bg = C.yellow; fg = C.iron }
+        BtnKind.Primary -> { bg = Color.Transparent; fg = C.onAccent }
         BtnKind.Secondary -> { bg = C.ink.copy(alpha = 0.07f); fg = C.ink }
         BtnKind.Danger -> { bg = C.danger; fg = Color.White }
         BtnKind.Quiet -> { bg = Color.Transparent; fg = C.ink }
@@ -213,7 +212,7 @@ fun Btn(
             .alpha(if (!enabled) 0.45f else if (busy) 0.7f else 1f)
             .defaultMinSize(minHeight = if (small) 38.dp else 52.dp)
             .clip(shape)
-            .background(bg)
+            .then(if (kind == BtnKind.Primary) Modifier.background(C.brandBrush) else Modifier.background(bg))
             .tap(enabled = enabled && !busy, onClick = onClick)
             .padding(horizontal = if (small) 14.dp else 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
@@ -533,18 +532,16 @@ fun Avatar(name: String, stored: String, seed: String, size: Dp = 40.dp) {
     ) { Txt(initial, Ty.number.copy(fontSize = (size.value * 0.38f).sp, lineHeight = (size.value * 0.42f).sp), fg, maxLines = 1) }
 }
 
-/** The Setmate mark: a yellow bumper plate seen head-on. */
+/** The Setmate mark: a bumper plate seen head-on, in the violet-to-green gradient. */
 @Composable
 fun PlateLogo(size: Dp, modifier: Modifier = Modifier) {
-    val plate = C.yellow
-    val lip = lerp(C.yellow, Color.Black, 0.2f)
-    val hole = C.bg
+    val brand = C.brandRound
     Canvas(modifier.size(size).clearAndSetSemantics {}) {
         val r = this.size.minDimension / 2
-        drawCircle(plate, r)
-        drawCircle(lip, r * 0.855f, style = Stroke(r * 0.05f))
+        drawCircle(brand, r)
+        drawCircle(Color.Black.copy(alpha = 0.22f), r * 0.855f, style = Stroke(r * 0.05f))
         drawCircle(Color(0xFFE4E6E1), r * 0.355f)
-        drawCircle(hole, r * 0.18f)
+        drawCircle(Color(0xFF17191C), r * 0.18f)
     }
 }
 
@@ -560,7 +557,7 @@ fun Barbell(days: Int, min: Int, modifier: Modifier = Modifier, height: Dp = 72.
         else progress.animateTo(filled.toFloat(), tween(durationMillis = 240 * max(1, filled - progress.value.toInt()), easing = FastOutSlowInEasing))
     }
     val steel = C.steel
-    val plates = C.plates
+    val plates = C.plates(slots)
     val slotColor = C.faint
     val p = progress.value
     Canvas(modifier.fillMaxWidth().height(height).semantics { contentDescription = "$days of $min gym ${if (min == 1) "day" else "days"} in the last 7 days" }) {
@@ -592,7 +589,7 @@ fun Barbell(days: Int, min: Int, modifier: Modifier = Modifier, height: Dp = 72.
                     val from = outer + plateW
                     val x = cx(d + (from - d) * (1f - shown))
                     drawRoundRect(
-                        plates[i % plates.size].copy(alpha = shown),
+                        plates[i].copy(alpha = shown),
                         Offset(x - plateW / 2, cy - plateH / 2), Size(plateW, plateH), CornerRadius(plateW * 0.3f),
                     )
                 }
@@ -624,9 +621,10 @@ fun Rings(rings: List<Ring>, modifier: Modifier = Modifier, description: String)
     }
     Canvas(modifier.aspectRatio(1f).semantics { contentDescription = description }) {
         val s = size.minDimension / 100f
+        // thin rings close together, so a number fits in the middle
         rings.forEachIndexed { i, r ->
-            val radius = (45f - i * 9.5f) * s
-            val stroke = Stroke(7f * s, cap = StrokeCap.Round)
+            val radius = (46f - i * 8f) * s
+            val stroke = Stroke(6f * s, cap = StrokeCap.Round)
             val tl = Offset(center.x - radius, center.y - radius)
             val sz = Size(radius * 2, radius * 2)
             drawArc(track, 0f, 360f, false, tl, sz, style = stroke)

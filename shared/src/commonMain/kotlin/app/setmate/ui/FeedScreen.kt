@@ -72,7 +72,9 @@ fun FeedScreen(model: AppModel, list: LazyListState, padding: PaddingValues) {
                 Txt(longDate(today()), Ty.label, C.muted)
                 Gap(6.dp)
                 Txt("${greeting()},", Ty.display, modifier = Modifier.semantics { heading() })
-                Txt(model.author().n, Ty.display, C.ink, maxLines = 2)
+                // first name only ("Ioana", not "Ioana Dumitrescu"); @username when there's no name
+                val first = model.me.name.trim().substringBefore(' ')
+                Txt(first.ifEmpty { model.author().n }, Ty.display, C.ink, maxLines = 2)
                 Gap(20.dp)
                 WeekBlock(model) {
                     model.budView = BudView.Calendar
@@ -294,7 +296,7 @@ fun PostCard(model: AppModel, p: Post) {
                             }
                             if (c.k) {
                                 Gap(4.dp)
-                                Txt("Sent a workout", Ty.tiny, C.iron, Modifier.clip(CircleShape).background(C.yellow).padding(horizontal = 8.dp, vertical = 2.dp))
+                                Txt("Sent a workout", Ty.tiny, C.onAccent, Modifier.clip(CircleShape).background(C.accent).padding(horizontal = 8.dp, vertical = 2.dp))
                             }
                             Gap(2.dp)
                             Txt(c.t, Ty.body)
@@ -343,7 +345,7 @@ private fun CountButton(icon: androidx.compose.ui.graphics.vector.ImageVector, c
 // =====================================================================
 // SHEETS: post a workout, send yours, delete, exercise guide
 // =====================================================================
-private class ExDraft(val name: String, val sets: TextFieldState, val reps: TextFieldState)
+private class ExDraft(val name: String, val sets: TextFieldState, val reps: TextFieldState, val kg: TextFieldState, val last: app.setmate.Lift?)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -353,38 +355,68 @@ fun NewPostSheet(model: AppModel, close: () -> Unit) {
     val good = rememberTextFieldState()
     val picked = remember { androidx.compose.runtime.mutableStateListOf<ExDraft>() }
     val avoid = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    var day by remember { mutableStateOf(today()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val private = model.postPrivate
+    // your earlier workouts fill in sets, reps and weight
+    LaunchedEffect(Unit) { model.loadMine() }
     val q = typed.text.toString().trim()
-    val suggestions = remember(q, model.posts.size) { app.setmate.suggestExercises(q, model.exerciseNames()) }
+    val suggestions = remember(q, model.posts.size, model.myWorkouts, model.myPosts) { app.setmate.suggestExercises(q, model.exerciseNames()) }
 
     fun pick(n: String) {
-        val name = n.trim().take(60)
+        val name = n.trim().take(60).replaceFirstChar { it.uppercase() }
         if (name.isEmpty()) return
-        picked += ExDraft(name.replaceFirstChar { it.uppercase() }, TextFieldState("3"), TextFieldState("10"))
+        val last = app.setmate.lastLift(name, model.history())
+        picked += ExDraft(
+            name,
+            TextFieldState(last?.sets?.takeIf { it > 0 }?.toString() ?: "3"),
+            TextFieldState(last?.reps?.ifEmpty { null } ?: "10"),
+            TextFieldState(last?.kg?.takeIf { it > 0 }?.let { app.setmate.fmt1(it) } ?: ""),
+            last,
+        )
         typed.clearText()
     }
 
-    SheetFrame("Post a workout", close, tall = true) {
+    SheetFrame("Add a workout", close, tall = true) {
+        Segmented(listOf(false to "Public", true to "Private"), private, { model.choosePrivate(it) })
+        Gap(8.dp)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 2.dp)) {
+            Icon(if (private) Icons.Lock else Icons.Public, tint = C.muted, size = 16.dp)
+            HGap(8.dp)
+            Note(
+                if (private) "Only you can see it. It’s saved in your profile, where you can follow your progress."
+                else "Everyone on Setmate sees it in the feed. It counts toward your progress too.",
+                Modifier.weight(1f),
+            )
+        }
+        Gap(18.dp)
         Field(title, label = "Workout name", placeholder = "e.g. Pull day", maxLength = 60, imeAction = ImeAction.Next)
         Gap(18.dp)
         Txt("Exercises", Ty.label, C.muted, Modifier.padding(start = 2.dp, bottom = 6.dp))
-        picked.forEachIndexed { i, x ->
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Txt(x.name, Ty.bodyStrong, modifier = Modifier.weight(1f), maxLines = 2)
-                HGap(8.dp)
-                Field(x.sets, Modifier.width(58.dp), kind = FieldKind.Number, maxLength = 2)
-                Txt("×", Ty.body, C.muted, Modifier.padding(horizontal = 6.dp))
-                Field(x.reps, Modifier.width(76.dp), maxLength = 8)
-                IconBtn(Icons.Close, "Remove ${x.name}", { picked.removeAt(i) }, tint = C.muted, size = 40.dp, iconSize = 18.dp)
+        picked.forEach { x -> androidx.compose.runtime.key(x) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(C.raised).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Txt(x.name, Ty.bodyStrong, maxLines = 2)
+                        if (x.last != null && x.last.detail.isNotEmpty()) Txt("Last time: ${x.last.detail}", Ty.tiny, C.muted, maxLines = 1)
+                    }
+                    IconBtn(Icons.Close, "Remove ${x.name}", { picked.remove(x) }, tint = C.muted, size = 40.dp, iconSize = 18.dp)
+                }
+                Gap(6.dp)
+                Row(Modifier.padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Field(x.sets, Modifier.weight(0.9f), label = "Sets", kind = FieldKind.Number, maxLength = 2, fill = C.surface)
+                    Field(x.reps, Modifier.weight(1.1f), label = "Reps", maxLength = 8, fill = C.surface)
+                    Field(x.kg, Modifier.weight(1.3f), label = "Weight", kind = FieldKind.Decimal, maxLength = 6, suffix = "kg", fill = C.surface)
+                }
             }
-        }
+        } }
         if (picked.isNotEmpty()) {
-            Note("Sets × reps (or a time, like 45s)")
+            Note("Reps can be a time, like 45s. Leave the weight empty for bodyweight exercises.")
             Gap(10.dp)
         }
         Field(
-            typed, placeholder = "Type to search, e.g. sq for squat", leading = Icons.Search, maxLength = 60, imeAction = ImeAction.Done,
+            typed, placeholder = if (picked.isEmpty()) "Type to search, e.g. sq for squat" else "Add another exercise", leading = Icons.Search, maxLength = 60, imeAction = ImeAction.Done,
             onSubmit = { pick(suggestions.firstOrNull() ?: q) },
         )
         if (q.isNotEmpty()) {
@@ -409,27 +441,40 @@ fun NewPostSheet(model: AppModel, close: () -> Unit) {
             }
         }
         Gap(18.dp)
-        Field(good, label = "What is it good for?", placeholder = "Who is it for and what does it build?", lines = 3, maxLength = 300)
-        Gap(18.dp)
-        Txt("Go easy if you have an injury in", Ty.label, C.muted, Modifier.padding(start = 2.dp, bottom = 8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            app.setmate.BODY_PARTS.forEach { part ->
-                val on = part in avoid
-                Chip(part, selected = on, onClick = { if (on) avoid.remove(part) else avoid += part })
+        if (private) {
+            Field(good, label = "Notes", placeholder = "How did it feel? Anything to remember next time?", lines = 3, maxLength = 300)
+            Gap(14.dp)
+            Txt("Date", Ty.label, C.muted, Modifier.padding(start = 2.dp, bottom = 6.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.raised), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Icons.Left, "Day before", { day = app.setmate.dayOffset(day, -1) })
+                Txt(app.setmate.dayLabel(day), Ty.bodyStrong, modifier = Modifier.weight(1f), align = TextAlign.Center)
+                IconBtn(Icons.Right, "Day after", { day = app.setmate.dayOffset(day, 1) }, enabled = day < today())
             }
+        } else {
+            Field(good, label = "What is it good for?", placeholder = "Who is it for and what does it build?", lines = 3, maxLength = 300)
+            Gap(18.dp)
+            Txt("Go easy if you have an injury in", Ty.label, C.muted, Modifier.padding(start = 2.dp, bottom = 8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                app.setmate.BODY_PARTS.forEach { part ->
+                    val on = part in avoid
+                    Chip(part, selected = on, onClick = { if (on) avoid.remove(part) else avoid += part })
+                }
+            }
+            Gap(8.dp)
+            Note("Injury tags are friendly tips, not medical advice.")
         }
-        Gap(8.dp)
-        Note("Injury tags are friendly tips, not medical advice.")
         Gap(20.dp)
-        Btn("Post workout", {
+        Btn(if (private) "Save private workout" else "Post workout", {
             if (busy) return@Btn
             busy = true
             scope.launch {
-                val ex = picked.map { app.setmate.exerciseLine(it.name, it.sets.text.toString(), it.reps.text.toString()) }
-                if (model.publish(title.text.toString(), ex, good.text.toString(), app.setmate.BODY_PARTS.filter { it in avoid })) close()
+                val ex = picked.map { app.setmate.exerciseLine(it.name, it.sets.text.toString(), it.reps.text.toString(), it.kg.text.toString()) }
+                val ok = if (private) model.savePrivate(title.text.toString(), ex, good.text.toString(), day)
+                else model.publish(title.text.toString(), ex, good.text.toString(), app.setmate.BODY_PARTS.filter { it in avoid })
+                if (ok) close()
                 busy = false
             }
-        }, Modifier.fillMaxWidth(), busy = busy)
+        }, Modifier.fillMaxWidth(), busy = busy, icon = if (private) Icons.Lock else null)
     }
 }
 
@@ -500,7 +545,7 @@ fun GuideSheet(model: AppModel, raw: String, close: () -> Unit) {
         Heading("Tips for good form", top = 22.dp)
         (g?.tips ?: app.setmate.GENERAL_TIPS).forEach { tip ->
             Row(Modifier.padding(bottom = 10.dp)) {
-                Box(Modifier.padding(top = 9.dp).width(8.dp).height(8.dp).clip(CircleShape).background(C.yellow))
+                Box(Modifier.padding(top = 9.dp).width(8.dp).height(8.dp).clip(CircleShape).background(C.accent))
                 HGap(12.dp)
                 Txt(tip, Ty.body, modifier = Modifier.weight(1f))
             }

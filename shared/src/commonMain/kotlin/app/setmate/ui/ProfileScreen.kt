@@ -49,11 +49,12 @@ import app.setmate.platform.platform
 import app.setmate.prText
 import app.setmate.row
 import app.setmate.shortDate
-import app.setmate.since
 import app.setmate.suggestExercises
 import app.setmate.today
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -63,7 +64,23 @@ fun ProfileScreen(model: AppModel, list: LazyListState, padding: PaddingValues) 
         SettingsScreen(model, list, padding)
         return
     }
-    LaunchedEffect(Unit) { model.loadMyPosts() }
+    LaunchedEffect(Unit) { model.loadMine() }
+    val expanded = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    // just saved a private workout: open it and scroll to it
+    LaunchedEffect(model.justSaved) {
+        val id = model.justSaved ?: return@LaunchedEffect
+        if (id !in expanded) expanded.add(id)
+        // (justSaved is this effect's key: clearing it first would cancel the scroll)
+        try {
+            // the profile was just opened: wait until its rows are laid out, then scroll
+            snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > MINE_ROW }
+            list.animateScrollToItem(MINE_ROW)
+        } finally {
+            if (model.justSaved == id) model.justSaved = null
+        }
+    }
+    val history = model.history()
+    val loaded = model.myPosts != null && model.myWorkouts != null
     val me = model.me
     val name = bound(me.name) { model.setName(it) }
     val bio = bound(me.bio) { model.setBio(it) }
@@ -127,6 +144,14 @@ fun ProfileScreen(model: AppModel, list: LazyListState, padding: PaddingValues) 
                 }
             }
         }
+        row("progress") {
+            Heading("Progress")
+            if (!loaded) Note("Loading…") else ProgressList(model, history)
+        }
+        row("mine") {
+            Heading("My workouts") { Btn("Add", { model.sheet = Sheet.NewPost }, kind = BtnKind.Secondary, small = true, icon = Icons.Plus) }
+            if (!loaded) Note("Loading…") else MyWorkoutsList(model, history, expanded)
+        }
         row("sups") {
             Heading("Supplements")
             if (me.sup.isEmpty()) Note("No supplements added yet.")
@@ -152,27 +177,11 @@ fun ProfileScreen(model: AppModel, list: LazyListState, padding: PaddingValues) 
                 me.fol.forEach { n -> Chip("@$n", onRemove = { model.toggleFollow(n) }, removeLabel = "Unfollow $n") }
             }
         }
-        row("mine") {
-            Heading("My workouts")
-            val mine = model.myPosts
-            when {
-                mine == null -> Note("Loading…")
-                mine.isEmpty() -> Note("Workouts you post will show up here and in everyone’s feed.")
-                else -> mine.forEach { p ->
-                    Block(Modifier.padding(bottom = 8.dp), padding = 0.dp) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Txt(p.title, Ty.bodyStrong, maxLines = 1)
-                                Txt("${since(p.at)}, ${count(p.ex.size, "exercise")}, ${count(p.cc, "comment")}", Ty.small, C.muted, maxLines = 1)
-                            }
-                            IconBtn(Icons.Trash, "Delete ${p.title}", { model.sheet = Sheet.DeletePost(p.id) }, tint = C.muted)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
+
+/** The index of row("mine") in the profile list (rows above it: head, time, measure, records, progress). */
+private const val MINE_ROW = 5
 
 private fun gymSummary(y: Int, m: Int): String {
     if (y <= 0 && m <= 0) return "Set how long you’ve been training."
@@ -435,5 +444,3 @@ fun DeleteAccountSheet(model: AppModel, close: () -> Unit) {
     }
 }
 
-/** "1 comment", "3 comments" */
-private fun count(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"

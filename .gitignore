@@ -12,3 +12,6 @@ local.properties
 .firebase/
 *.log
 node_modules/
+
+# Demo-data and rules-test scripts (JavaScript, not part of the app): kept on this computer only
+tools/

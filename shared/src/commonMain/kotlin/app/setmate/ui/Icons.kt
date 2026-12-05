@@ -55,6 +55,11 @@ object Icons {
     val Share = icon("share", "M12 3v12M7.5 7.5L12 3l4.5 4.5M5 12v8h14v-8")
     val Calendar = icon("calendar", "M4 6h16a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3 10h18M8 3v4M16 3v4")
     val Logout = icon("logout", "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10")
+    val Lock = icon("lock", "M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1zM8 11V8a4 4 0 0 1 8 0v3")
+    val Public = icon("public", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.5 9h17M3.5 15h17M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z")
+    val Up = icon("up", "M12 19V5M6 11l6-6 6 6", width = 2.2f)
+    val Down = icon("down", "M12 5v14M6 13l6 6 6-6", width = 2.2f)
+    val Expand = icon("expand", "M6 9l6 6 6-6", width = 2f)
 }
 
 @Composable

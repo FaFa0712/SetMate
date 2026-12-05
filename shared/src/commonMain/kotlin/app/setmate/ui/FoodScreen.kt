@@ -129,20 +129,22 @@ private fun Summary(model: AppModel, entries: List<FoodEntry>) {
     val over = left < 0
     val rows = listOf(
         Triple("Calories", t.kcal to g.kcal, if (over) C.red else C.ink) to "kcal",
-        Triple("Protein", t.p to g.p, C.blue) to "g",
-        Triple("Carbs", t.c to g.c, C.yellow) to "g",
-        Triple("Fat", t.f to g.f, C.green) to "g",
+        Triple("Protein", t.p to g.p, C.protein) to "g",
+        Triple("Carbs", t.c to g.c, C.carbs) to "g",
+        Triple("Fat", t.f to g.f, C.fat) to "g",
     )
     Block(padding = 18.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
                 Rings(
                     rows.map { (r, _) -> Ring(r.second.first, r.second.second, r.third) },
-                    Modifier.size(132.dp),
+                    Modifier.size(140.dp),
                     "${jsRound(t.kcal)} of ${g.kcal} kcal, protein ${jsRound(t.p)} of ${g.p} g, carbs ${jsRound(t.c)} of ${g.c} g, fat ${jsRound(t.f)} of ${g.f} g",
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Txt("${jsRound(abs(left))}", Ty.number.copy(fontSize = 20.sp, lineHeight = 22.sp), if (over) C.danger else C.ink)
+                    val n = "${jsRound(abs(left))}"
+                    val big = if (n.length >= 4) 16.sp else 20.sp
+                    Txt(n, Ty.number.copy(fontSize = big, lineHeight = big * 1.1f), if (over) C.danger else C.ink)
                     Txt(if (over) "over" else "left", Ty.tiny, C.muted)
                 }
             }
@@ -253,7 +255,7 @@ private fun TargetsView(model: AppModel) {
         }
         Gap(16.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(Triple("Protein", g.p, C.blue), Triple("Carbs", g.c, C.yellow), Triple("Fat", g.f, C.green)).forEach { (n, v, col) ->
+            listOf(Triple("Protein", g.p, C.protein), Triple("Carbs", g.c, C.carbs), Triple("Fat", g.f, C.fat)).forEach { (n, v, col) ->
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(C.raised).padding(12.dp)) {
                     Box(Modifier.width(18.dp).height(4.dp).clip(CircleShape).background(col))
                     Gap(8.dp)
@@ -285,7 +287,14 @@ fun AddFoodSheet(model: AppModel, meal: String, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val detail = remember { BringIntoViewRequester() }
     val q = search.text.toString().trim().lowercase()
-    val shown = FOODS.filter { it.n.lowercase().contains(q) }
+    var group by remember { mutableStateOf<String?>(null) }
+    val shown = when {
+        q.isNotEmpty() -> app.setmate.searchFoods(q)
+        group != null -> FOODS.filter { it.cat == group }
+        else -> FOODS
+    }
+    // the whole list (nothing typed, no group chosen) gets a heading per group
+    val headings = q.isEmpty() && group == null
     val recent = model.me.fr.mapNotNull { n -> FOODS.firstOrNull { it.n == n } }
     val day = model.foodDay
 
@@ -319,10 +328,21 @@ fun AddFoodSheet(model: AppModel, meal: String, close: () -> Unit) {
                 recent.forEach { f -> Chip(f.n, onClick = { choose(Picked.FromList(f)) }) }
             }
         }
+        if (q.isEmpty()) {
+            Gap(12.dp)
+            Note("Food groups")
+            Gap(6.dp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                app.setmate.FOOD_GROUPS.forEach { g -> Chip(g, selected = g == group, onClick = { group = if (g == group) null else g }) }
+            }
+        }
         Gap(12.dp)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.raised)) {
             shown.forEachIndexed { i, f ->
-                if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(C.line))
+                if (headings && (i == 0 || shown[i - 1].cat != f.cat)) {
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(C.line))
+                    Txt(f.cat, Ty.label, C.muted, Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 4.dp).semantics { heading() })
+                } else if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(C.line))
                 val on = (picked as? Picked.FromList)?.food == f
                 Row(
                     Modifier.fillMaxWidth().defaultMinSize(minHeight = 50.dp).background(if (on) C.ink.copy(alpha = 0.08f) else Color.Transparent)

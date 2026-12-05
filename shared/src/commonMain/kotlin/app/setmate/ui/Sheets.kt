@@ -11,6 +11,8 @@ fun SheetContent(model: AppModel, sheet: Sheet, close: () -> Unit) {
         Sheet.NewPost -> NewPostSheet(model, close)
         is Sheet.SendWorkout -> SendWorkoutSheet(model, sheet.post, close)
         is Sheet.DeletePost -> DeletePostSheet(model, sheet.id, close)
+        is Sheet.DeleteWorkout -> DeleteWorkoutSheet(model, sheet.id, close)
+        is Sheet.Progress -> ProgressSheet(model, sheet.key, close)
         is Sheet.Guide -> GuideSheet(model, sheet.name, close)
         is Sheet.CheckIn -> CheckInSheet(model, sheet.day, close)
         is Sheet.ViewCheckIn -> ViewCheckInSheet(model, sheet.day, close)

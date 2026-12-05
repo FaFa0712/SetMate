@@ -180,14 +180,14 @@ private fun DayCell(model: AppModel, day: String, n: Int, t: String) {
     val label = longDate(day) + if (ck != null) ", went to the gym" else ""
     Box(
         Modifier.fillMaxWidth().aspectRatio(1f).clip(CircleShape)
-            .background(if (ck != null) C.yellow else androidx.compose.ui.graphics.Color.Transparent)
+            .background(if (ck != null) C.accent else androidx.compose.ui.graphics.Color.Transparent)
             .then(if (isToday && ck == null) Modifier.border(2.dp, C.ink, CircleShape) else Modifier)
             .alpha(if (future) 0.35f else 1f)
             .tap(enabled = !future, label = label) { model.sheet = if (ck != null) Sheet.ViewCheckIn(day) else Sheet.CheckIn(day) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Txt("$n", if (ck != null || isToday) Ty.number.copy(fontSize = 14.sp) else Ty.label, if (ck != null) C.iron else C.ink)
+        Txt("$n", if (ck != null || isToday) Ty.number.copy(fontSize = 14.sp) else Ty.label, if (ck != null) C.onAccent else C.ink)
     }
 }
 
@@ -353,8 +353,8 @@ private fun MemberRow(model: AppModel, id: String, name: String, color: String, 
         Barbell(days, min, height = 30.dp)
         if (low) {
             Gap(10.dp)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (done) C.green.copy(alpha = if (C.dark) 0.18f else 0.14f) else if (C.dark) C.raised else C.yellow.copy(alpha = 0.22f)).padding(12.dp)) {
-                Txt(if (done) "Challenge done" else "This week’s challenge", Ty.label, if (C.dark && !done) C.yellow else C.ink)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (done) C.good.copy(alpha = if (C.dark) 0.16f else 0.12f) else C.accent.copy(alpha = if (C.dark) 0.22f else 0.12f)).padding(12.dp)) {
+                Txt(if (done) "Challenge done" else "This week’s challenge", Ty.label, if (done) C.ink else C.accentText)
                 Txt(challengeFor(id), Ty.body)
                 if (mine && !done) {
                     Gap(8.dp)
